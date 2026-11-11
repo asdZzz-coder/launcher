@@ -15,6 +15,8 @@ public sealed class AppStore(string root)
 {
     /// <summary>安裝完成才寫入的標記檔，沒有它的資料夾視為沒裝好（例如下載到一半被關掉）。</summary>
     internal const string MarkerFile = ".launcher.json";
+    /// <summary>更新後該刪、但當時還開著的舊版，放這個檔做記號，之後關掉或下次啟動時再刪。</summary>
+    internal const string DeletePendingFile = ".delete-pending";
     private const string StagingPrefix = ".staging-";
     private const string TrashPrefix = ".trash-";
 
@@ -92,6 +94,55 @@ public sealed class AppStore(string root)
         }
     }
 
+    /// <summary>
+    /// 刪除比 tag 舊的版本（更新完成後用）。刪不掉的（還開著）做記號，回傳在 Kept，
+    /// 之後由 DeletePending 或下次啟動的 CleanupLeftovers 再刪。
+    /// </summary>
+    public (List<string> Deleted, List<string> Kept) DeleteOlderThan(AppDefinition app, string tag)
+    {
+        var deleted = new List<string>();
+        var kept = new List<string>();
+        foreach (var v in GetInstalled(app).Where(v => VersionTag.Compare(v.Tag, tag) < 0))
+        {
+            try
+            {
+                Delete(v);
+                deleted.Add(v.Tag);
+            }
+            catch (IOException)
+            {
+                MarkForDeletion(v);
+                kept.Add(v.Tag);
+            }
+        }
+        return (deleted, kept);
+    }
+
+    /// <summary>有記號的舊版裡，已經關掉的就刪掉。回傳刪掉的版本。</summary>
+    public List<string> DeletePending(AppDefinition app)
+    {
+        var deleted = new List<string>();
+        foreach (var v in GetInstalled(app).Where(IsMarkedForDeletion))
+        {
+            try
+            {
+                Delete(v);
+                deleted.Add(v.Tag);
+            }
+            catch (IOException) { } // 還開著，下次再試
+        }
+        return deleted;
+    }
+
+    public static bool IsMarkedForDeletion(InstalledVersion version) =>
+        File.Exists(Path.Combine(version.Directory, DeletePendingFile));
+
+    private static void MarkForDeletion(InstalledVersion version)
+    {
+        try { File.WriteAllText(Path.Combine(version.Directory, DeletePendingFile), ""); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // 記不了就留著，可以手動刪
+    }
+
     public void DeleteAll(AppDefinition app)
     {
         foreach (var v in GetInstalled(app)) Delete(v);
@@ -131,7 +182,7 @@ public sealed class AppStore(string root)
         return sb.Append('"').ToString();
     }
 
-    /// <summary>清掉上次沒裝完或沒刪完的殘留資料夾。</summary>
+    /// <summary>清掉上次沒裝完或沒刪完的殘留資料夾，以及更新後當時還開著、沒刪成的舊版。</summary>
     public void CleanupLeftovers()
     {
         if (!Directory.Exists(Root)) return;
@@ -140,6 +191,11 @@ public sealed class AppStore(string root)
         {
             var name = Path.GetFileName(dir);
             if (name.StartsWith(StagingPrefix) || name.StartsWith(TrashPrefix)) TryDeleteDirectory(dir);
+            else if (File.Exists(Path.Combine(dir, DeletePendingFile)))
+            {
+                try { MoveToTrashAndDelete(dir); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // 還開著，之後再刪
+            }
         }
     }
 

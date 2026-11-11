@@ -202,6 +202,22 @@ public sealed class AppItemViewModel : ObservableObject
     {
         if (checkedAt < _launchedAt || IsClosing) return;
         SetRunning(Versions.Select(o => o.Version).Where(v => runningExePaths.Contains(Path.GetFullPath(v.ExePath))).ToList());
+        DeletePendingOldVersions();
+    }
+
+    /// <summary>更新時還開著而沒刪成的舊版，關閉後在這裡刪掉。</summary>
+    private void DeletePendingOldVersions()
+    {
+        if (IsBusy) return;
+        var pending = Versions.Select(o => o.Version)
+            .Where(v => AppStore.IsMarkedForDeletion(v) && !_running.Any(r => SamePath(r.ExePath, v.ExePath)))
+            .ToList();
+        if (pending.Count == 0) return;
+
+        var deleted = _store.DeletePending(Definition);
+        if (deleted.Count == 0) return;
+        ReloadInstalled();
+        if (!HasError) SetStatus($"已刪除舊版 {string.Join("、", deleted)}");
     }
 
     private void SetRunning(IReadOnlyList<InstalledVersion> running)
@@ -285,7 +301,8 @@ public sealed class AppItemViewModel : ObservableObject
         {
             var v = installed[i];
             var isLatest = Latest != null ? VersionTag.Compare(v.Tag, Latest.Tag) >= 0 : i == 0;
-            Versions.Add(new VersionOption(v, isLatest ? $"{v.Tag} 最新" : $"{v.Tag} 舊版"));
+            Versions.Add(new VersionOption(v, isLatest ? $"{v.Tag} 最新"
+                : AppStore.IsMarkedForDeletion(v) ? $"{v.Tag} 舊版（關閉後刪除）" : $"{v.Tag} 舊版"));
         }
         SelectedVersion = Versions.FirstOrDefault(o => o.Version.Tag == selectTag) ?? Versions.FirstOrDefault();
         Icon = (Newest != null ? IconLoader.FromExe(Newest.ExePath) : null) ?? _repoIcon;
@@ -361,8 +378,16 @@ public sealed class AppItemViewModel : ObservableObject
             IsIndeterminate = true;
             SetStatus("正在解壓縮…");
             var installed = await Task.Run(() => _store.Install(Definition, release.Tag, release.AssetName, tempFile));
+
+            // 新版裝好後刪掉舊版；還開著的先留著，關閉後自動刪
+            SetStatus("正在刪除舊版…");
+            var (deleted, kept) = await Task.Run(() => _store.DeleteOlderThan(Definition, installed.Tag));
             ReloadInstalled(selectTag: installed.Tag);
-            SetStatus($"{release.Tag} 下載完成");
+            SetStatus(kept.Count > 0
+                ? $"{release.Tag} 下載完成。舊版 {string.Join("、", kept)} 還開著，關閉後會自動刪除"
+                : deleted.Count > 0
+                    ? $"{release.Tag} 下載完成，已刪除舊版 {string.Join("、", deleted)}"
+                    : $"{release.Tag} 下載完成");
         }
         catch (OperationCanceledException)
         {

@@ -116,6 +116,53 @@ public sealed class AppStoreTests : IDisposable
     }
 
     [Fact]
+    public void DeleteOlderThan_RemovesOnlyOlderVersions()
+    {
+        _store.Install(CarLog, "v1.0.9", "a.zip", MakeZip("a.zip", "CarLog.exe"));
+        _store.Install(CarLog, "v1.0.10", "b.zip", MakeZip("b.zip", "CarLog.exe"));
+        _store.Install(CarLog, "v1.2.0", "c.zip", MakeZip("c.zip", "CarLog.exe")); // 比剛下載的還新，不能刪
+        _store.Install(CarLog, "v1.1.0", "d.zip", MakeZip("d.zip", "CarLog.exe"));
+
+        var (deleted, kept) = _store.DeleteOlderThan(CarLog, "v1.1.0");
+
+        Assert.Equal(["v1.0.10", "v1.0.9"], deleted);
+        Assert.Empty(kept);
+        Assert.Equal(["v1.2.0", "v1.1.0"], _store.GetInstalled(CarLog).Select(v => v.Tag));
+    }
+
+    [Fact]
+    public void DeleteOlderThan_RunningVersion_IsKeptUntilClosed()
+    {
+        var old = _store.Install(CarLog, "v1.0.0", "a.zip", MakeZip("a.zip", "CarLog.exe"));
+        _store.Install(CarLog, "v1.1.0", "b.zip", MakeZip("b.zip", "CarLog.exe"));
+
+        using (File.Open(old.ExePath, FileMode.Open, FileAccess.Read, FileShare.Read)) // 模擬舊版還開著
+        {
+            var (deleted, kept) = _store.DeleteOlderThan(CarLog, "v1.1.0");
+            Assert.Empty(deleted);
+            Assert.Equal(["v1.0.0"], kept);
+            Assert.True(AppStore.IsMarkedForDeletion(_store.GetInstalled(CarLog).Single(v => v.Tag == "v1.0.0")));
+            Assert.Empty(_store.DeletePending(CarLog)); // 還開著，刪不掉
+        }
+
+        Assert.Equal(["v1.0.0"], _store.DeletePending(CarLog)); // 關掉後就刪
+        Assert.Equal("v1.1.0", Assert.Single(_store.GetInstalled(CarLog)).Tag);
+    }
+
+    [Fact]
+    public void CleanupLeftovers_RemovesOldVersionsMarkedForDeletion()
+    {
+        var old = _store.Install(CarLog, "v1.0.0", "a.zip", MakeZip("a.zip", "CarLog.exe"));
+        _store.Install(CarLog, "v1.1.0", "b.zip", MakeZip("b.zip", "CarLog.exe"));
+        using (File.Open(old.ExePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+            _store.DeleteOlderThan(CarLog, "v1.1.0");
+
+        _store.CleanupLeftovers(); // 下次啟動
+
+        Assert.Equal("v1.1.0", Assert.Single(_store.GetInstalled(CarLog)).Tag);
+    }
+
+    [Fact]
     public void DeleteAll_RemovesAppFolder()
     {
         _store.Install(CarLog, "v1.0.0", "a.zip", MakeZip("a.zip", "CarLog.exe"));
