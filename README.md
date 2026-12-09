@@ -52,16 +52,14 @@ APP 清單在 [AppLauncher/apps.json](AppLauncher/apps.json)。**改完推上 Gi
 
 ## 發佈啟動器新版本
 
-推送 `v` 開頭的標籤，GitHub Actions 會自動測試、產生安裝檔，先發佈成 Releases 的**預覽版**（pre-release）：
+推送 `v` 開頭的標籤，GitHub Actions 會自動測試、產生安裝檔，直接發佈成 Releases 的**最新版**，不用再到網頁上手動處理：
 
 ```bash
-git tag v1.4.8
-git push origin v1.4.8
+git tag v1.4.9
+git push origin v1.4.9
 ```
 
-預覽版不會出現在啟動器的更新提示裡。先下載安裝檔，確認 Windows 的「智慧型應用程式控制」不會擋（沒有數位簽章的程式，每次建置都可能被擋），再到 GitHub 該版本的 Release 頁面按「Edit」，取消勾選「Set as a pre-release」、勾選「Set as the latest release」後儲存。
-
-之後已安裝的啟動器下次檢查更新時，上方會出現「APP 啟動器有新版本」，按「更新啟動器」就會下載並安裝，裝好後自動重新開啟。
+已安裝的啟動器下次檢查更新時，上方會出現「APP 啟動器有新版本」，按「更新啟動器」就會下載並安裝，裝好後自動重新開啟。
 
 ## 開發
 

@@ -1,9 +1,7 @@
 name: Release
 
-# 推送 v* 標籤（例如 v1.3.0）就會自動測試、產生安裝檔，先發佈成 GitHub 的「預覽版」(pre-release)。
-# 預覽版不會出現在啟動器的更新提示裡：先下載安裝檔確認 Windows 的「智慧型應用程式控制」不會擋，
-# 再到 GitHub 的 Release 頁面編輯，取消勾選「Set as a pre-release」並勾選「Set as the latest release」，
-# 已安裝的啟動器下次檢查更新時才會顯示「APP 啟動器有新版本」。
+# 推送 v* 標籤（例如 v1.3.0）就會自動測試、產生安裝檔，直接發佈成 GitHub 的「最新版」(latest)，
+# 不用再到網頁上手動處理。已安裝的啟動器下次檢查更新時就會顯示「APP 啟動器有新版本」。
 on:
   push:
     tags:
@@ -40,4 +38,4 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $notes = "下載 AppLauncher-Setup.msi 執行即可安裝或更新。已安裝的啟動器會自動提示更新。"
-          gh release create "${{ github.ref_name }}" Installer/bin/x64/Release/AppLauncher-Setup.msi --title "${{ github.ref_name }}" --notes $notes --prerelease
+          gh release create "${{ github.ref_name }}" Installer/bin/x64/Release/AppLauncher-Setup.msi --title "${{ github.ref_name }}" --notes $notes --latest
