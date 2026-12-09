@@ -26,6 +26,7 @@
             <Separator />
             <MenuItem Header="開啟此版本的資料夾" Tag="&#xE838;" Command="{Binding OpenFolderCommand}" />
             <MenuItem Header="在 GitHub 查看版本說明" Tag="&#xE774;" Command="{Binding OpenReleasePageCommand}" />
+            <MenuItem Header="變更安裝位置…" Tag="&#xE8DE;" Command="{Binding ChangeInstallLocationCommand}" />
             <Separator />
             <MenuItem Header="選擇要刪除的版本…" Tag="&#xE74D;" Command="{Binding DeleteVersionsCommand}"
                       Style="{StaticResource DangerMenuItem}" />
@@ -529,7 +530,7 @@
                        RenderOptions.BitmapScalingMode="HighQuality" />
                 <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
                     <TextBlock Text="APP 啟動器" FontSize="24" FontWeight="SemiBold" />
-                    <TextBlock Text="下載、更新、開啟你的 APP。更新後舊版會保留，隨時都能切換回去。"
+                    <TextBlock Text="下載、更新、開啟你的 APP。更新後會自動刪除舊版，只留最新版。"
                                Foreground="{DynamicResource SubTextBrush}" Margin="0,2,0,0" />
                 </StackPanel>
             </StackPanel>

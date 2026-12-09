@@ -16,6 +16,10 @@ public static class Dialogs
     public static bool ChooseFolder(FolderPickerViewModel vm) =>
         new FolderPickerWindow(vm) { Owner = Application.Current?.MainWindow }.ShowDialog() == true;
 
+    /// <summary>開「安裝位置」視窗，按「下載／搬到這裡」回傳 true。</summary>
+    public static bool ChooseInstallLocation(InstallLocationViewModel vm) =>
+        new InstallLocationWindow(vm) { Owner = Application.Current?.MainWindow }.ShowDialog() == true;
+
     public static void Error(string message, string title = "APP 啟動器") =>
         MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Error);
 }

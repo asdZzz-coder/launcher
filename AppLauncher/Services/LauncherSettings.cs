@@ -27,6 +27,15 @@ public sealed class LauncherSettings
     /// <summary>有 folderArg 的 APP 最近開過的資料夾：APP id → 資料夾（最近的在前）。</summary>
     public Dictionary<string, List<string>> RecentFolders { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// 每個 APP 的安裝位置：APP id → 使用者選的資料夾（程式放在它裡面的 &lt;id&gt; 資料夾）。
+    /// 沒有記錄的 APP 用預設位置，第一次下載時會詢問。
+    /// </summary>
+    public Dictionary<string, string> InstallFolders { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public string? GetInstallFolder(string appId) =>
+        InstallFolders.TryGetValue(appId, out var folder) && !string.IsNullOrWhiteSpace(folder) ? folder : null;
+
     /// <summary>每個 APP 最多記住幾個資料夾。</summary>
     public const int MaxRecentFolders = 8;
 
@@ -66,6 +75,10 @@ public sealed class LauncherSettings
                 foreach (var (id, folders) in settings.RecentFolders ?? new())
                     if (folders != null) recent.TryAdd(id, folders.Where(f => !string.IsNullOrWhiteSpace(f)).ToList());
                 settings.RecentFolders = recent;
+                var install = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var (id, folder) in settings.InstallFolders ?? new())
+                    if (!string.IsNullOrWhiteSpace(folder)) install.TryAdd(id, folder);
+                settings.InstallFolders = install;
                 return settings;
             }
         }

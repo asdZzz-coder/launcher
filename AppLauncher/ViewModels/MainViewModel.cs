@@ -313,7 +313,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public async Task InitializeAsync()
     {
-        await Task.Run(_store.CleanupLeftovers);
+        var definitions = Apps.Select(a => a.Definition).ToList();
+        await Task.Run(() => _store.CleanupLeftovers(definitions));
         foreach (var app in Apps) app.ReloadInstalled();
         UpdateNewFlags();
         _ = Task.WhenAll(Apps.Select(a => a.LoadRepoIconAsync(LauncherPaths.IconCache)));
@@ -344,7 +345,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private async Task DownloadAsync(IEnumerable<AppItemViewModel> apps)
     {
-        var targets = apps.Where(a => a.CanDownload).ToList();
+        // 第一次下載的 APP 先一個一個問要裝在哪裡，按取消的就不下載
+        var targets = apps.Where(a => a.CanDownload).ToList().Where(a => a.EnsureInstallLocation()).ToList();
         using var gate = new SemaphoreSlim(MaxParallelDownloads);
         await Task.WhenAll(targets.Select(async app =>
         {

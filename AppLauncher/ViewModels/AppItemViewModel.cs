@@ -67,6 +67,7 @@ public sealed class AppItemViewModel : ObservableObject
         OpenFolderCommand = new RelayCommand(OpenFolder, () => SelectedVersion != null);
         OpenReleasePageCommand = new RelayCommand(OpenReleasePage);
         ChooseFolderCommand = new RelayCommand(() => ChooseFolder(forLaunch: false), () => UsesFolder);
+        ChangeInstallLocationCommand = new RelayCommand(() => _ = ChangeInstallLocationAsync(), () => !IsBusy);
     }
 
     public AppDefinition Definition { get; private set; }
@@ -105,6 +106,69 @@ public sealed class AppItemViewModel : ObservableObject
     public ICommand MoveEarlierCommand { get; }
     public ICommand MoveLaterCommand { get; }
     public ICommand ChooseFolderCommand { get; }
+    public ICommand ChangeInstallLocationCommand { get; }
+
+    // ---------- 安裝位置 ----------
+
+    /// <summary>目前的安裝位置（使用者選的資料夾，程式放在它裡面的 &lt;id&gt;）。沒選過就是預設位置。</summary>
+    private string InstallFolder => _settings?.GetInstallFolder(Definition.Id) ?? _store.Root;
+
+    /// <summary>
+    /// 第一次下載（還沒選過位置、也沒有已下載的版本）時，先問要裝在哪裡。
+    /// 已經選過或已經有版本就直接用原來的位置。按取消回傳 false。
+    /// </summary>
+    public bool EnsureInstallLocation()
+    {
+        if (_settings == null || IsInstalled || _settings.GetInstallFolder(Definition.Id) != null) return true;
+        var dialog = new InstallLocationViewModel(Definition, _store, InstallFolder, _store.Root, installedCount: 0);
+        if (!Dialogs.ChooseInstallLocation(dialog)) return false;
+        _settings.InstallFolders[Definition.Id] = dialog.Folder;
+        _saveSettings?.Invoke();
+        return true;
+    }
+
+    /// <summary>「⋯」選單 →「變更安裝位置…」：已下載的版本一起搬過去。開著的時候不能搬。</summary>
+    private async Task ChangeInstallLocationAsync()
+    {
+        if (IsBusy || _settings == null) return;
+        if (_running.Count > 0)
+        {
+            SetStatus($"「{Name}」還開著，請先關閉再變更安裝位置", error: true);
+            return;
+        }
+
+        var dialog = new InstallLocationViewModel(Definition, _store, InstallFolder, _store.Root, Versions.Count);
+        if (!Dialogs.ChooseInstallLocation(dialog)) return;
+        var target = AppStore.AppDirectoryIn(dialog.Folder, Definition);
+        if (!IsInstalled)
+        {
+            _settings.InstallFolders[Definition.Id] = dialog.Folder;
+            _saveSettings?.Invoke();
+            SetStatus($"之後會裝在 {target}");
+            return;
+        }
+
+        IsBusy = true;
+        IsIndeterminate = true;
+        SetStatus($"正在搬到 {target}…");
+        try
+        {
+            await Task.Run(() => _store.MoveApp(Definition, dialog.Folder));
+            _settings.InstallFolders[Definition.Id] = dialog.Folder;
+            _saveSettings?.Invoke();
+            SetStatus($"已搬到 {target}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SetStatus($"搬移失敗，程式還在原來的位置：{ex.Message}", error: true);
+        }
+        finally
+        {
+            IsIndeterminate = false;
+            IsBusy = false;
+            ReloadInstalled();
+        }
+    }
 
     // ---------- 要讀取的資料夾（有 folderArg 的 APP） ----------
 
@@ -355,7 +419,7 @@ public sealed class AppItemViewModel : ObservableObject
     public async Task DownloadAsync()
     {
         var release = Latest;
-        if (release == null || IsBusy) return;
+        if (release == null || IsBusy || !EnsureInstallLocation()) return;
 
         IsBusy = true;
         IsIndeterminate = false;

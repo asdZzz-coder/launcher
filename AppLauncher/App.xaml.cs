@@ -38,7 +38,7 @@ public partial class App : Application
             return;
         }
 
-        var vm = new MainViewModel(apps, new AppStore(LauncherPaths.AppsRoot), new GitHubService(LauncherPaths.GitHubCache),
+        var vm = new MainViewModel(apps, new AppStore(LauncherPaths.AppsRoot, settings.GetInstallFolder), new GitHubService(LauncherPaths.GitHubCache),
             settings, LauncherPaths.Settings);
         MainWindow = new MainWindow(vm);
         MainWindow.Show();
